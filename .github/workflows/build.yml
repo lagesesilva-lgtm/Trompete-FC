@@ -54,9 +54,29 @@ jobs:
         run: |
           cmake -B build -A x64
           cmake --build build --config Release --parallel
+      - name: Compactar
+        shell: pwsh
+        run: Compress-Archive -Path build/TrompeteFX_artefacts/Release/VST3, build/TrompeteFX_artefacts/Release/Standalone -DestinationPath TrompeteFX-Windows.zip
       - uses: actions/upload-artifact@v5
         with:
           name: TrompeteFX-Windows
-          path: |
-            build/TrompeteFX_artefacts/Release/VST3
-            build/TrompeteFX_artefacts/Release/Standalone
+          path: TrompeteFX-Windows.zip
+
+  publicar:
+    name: Publicar na pagina de Releases
+    needs: [iphone, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ultima-versao
+          name: Trompete FX - ultima versao
+          body: "TrompeteFX.ipa = iPhone (instalar com o AltStore). TrompeteFX-Windows.zip = VST3 + app para Windows."
+          files: |
+            TrompeteFX.ipa
+            TrompeteFX-Windows.zip
