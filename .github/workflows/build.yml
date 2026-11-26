@@ -8,9 +8,9 @@ on:
 jobs:
   iphone:
     name: iPhone (.ipa para o AltStore)
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Configurar projeto (Xcode / iOS)
         run: |
@@ -40,7 +40,7 @@ jobs:
           cd ipa && zip -qry ../TrompeteFX.ipa Payload && cd ..
           ls -la TrompeteFX.ipa
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: TrompeteFX-iPhone-ipa
           path: TrompeteFX.ipa
@@ -49,12 +49,12 @@ jobs:
     name: Windows (VST3 + app)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Configurar e compilar
         run: |
-          cmake -B build -G "Visual Studio 17 2022" -A x64
+          cmake -B build -A x64
           cmake --build build --config Release --parallel
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: TrompeteFX-Windows
           path: |
