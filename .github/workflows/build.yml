@@ -1,0 +1,62 @@
+name: Compilar Trompete FX
+
+on:
+  push:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+jobs:
+  iphone:
+    name: iPhone (.ipa para o AltStore)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar projeto (Xcode / iOS)
+        run: |
+          cmake -B build -G Xcode \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO \
+            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED=NO \
+            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY="" \
+            -DCMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM=""
+
+      - name: Compilar (app + AUv3, sem assinatura)
+        run: |
+          cmake --build build --config Release --target TrompeteFX_Standalone -- \
+            -sdk iphoneos -quiet \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""
+
+      - name: Montar o .ipa
+        run: |
+          APP=$(find build -type d -name "Trompete FX.app" -not -path "*/PlugIns/*" | head -1)
+          echo "App encontrado: $APP"
+          test -n "$APP"
+          echo "Conteudo de PlugIns (deve ter o AUv3):"; ls "$APP/PlugIns" || true
+          mkdir -p ipa/Payload
+          cp -R "$APP" ipa/Payload/
+          cd ipa && zip -qry ../TrompeteFX.ipa Payload && cd ..
+          ls -la TrompeteFX.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TrompeteFX-iPhone-ipa
+          path: TrompeteFX.ipa
+
+  windows:
+    name: Windows (VST3 + app)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configurar e compilar
+        run: |
+          cmake -B build -G "Visual Studio 17 2022" -A x64
+          cmake --build build --config Release --parallel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TrompeteFX-Windows
+          path: |
+            build/TrompeteFX_artefacts/Release/VST3
+            build/TrompeteFX_artefacts/Release/Standalone
