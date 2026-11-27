@@ -33,9 +33,9 @@ static const char* kTargetName[kNumMidiTargets] = { "Harmonia", "Próximo preset
 static const char* kNoteNames[12] = { "Dó", "Dó#", "Ré", "Mib", "Mi", "Fá", "Fá#", "Sol", "Lab", "Lá", "Sib", "Si" };
 
 TrompeteEditor::TrompeteEditor(TrompeteProcessor& p) : AudioProcessorEditor(&p), proc(p) {
+    // sem trava de proporcao: a tela do pedal se ajusta (com margens) a qualquer tamanho
     setResizable(true, true);
-    setResizeLimits(430, 280, 1720, 1120);
-    getConstrainer()->setFixedAspectRatio(W / H);
+    setResizeLimits(300, 200, 4000, 3000);
 
     nameEditor.setVisible(false);
     nameEditor.setColour(juce::TextEditor::backgroundColourId, C(0.1f, 0.25f, 0.12f));
@@ -64,9 +64,19 @@ TrompeteEditor::~TrompeteEditor() { stopTimer(); }
 bool TrompeteEditor::isStandalone() const { return proc.wrapperType == juce::AudioProcessor::wrapperType_Standalone; }
 
 void TrompeteEditor::resized() {
-    scale = juce::jmax(0.3f, juce::jmin(getWidth() / W, getHeight() / H));
-    offX = std::floor((getWidth() - W * scale) / 2);
-    offY = std::floor((getHeight() - H * scale) / 2);
+    auto area = getLocalBounds().toFloat();
+   #if JUCE_IOS
+    // respeita a ilha da camera / cantos arredondados do iPhone
+    if (isStandalone())
+        if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) {
+            const auto ins = d->safeAreaInsets;
+            const float side = (float)juce::jmax(ins.getLeft(), ins.getRight());
+            area = area.reduced(side, 0).withTrimmedBottom((float)ins.getBottom());
+        }
+   #endif
+    scale = juce::jmax(0.2f, juce::jmin(area.getWidth() / W, area.getHeight() / H));
+    offX = std::floor(area.getX() + (area.getWidth() - W * scale) / 2);
+    offY = std::floor(area.getY() + (area.getHeight() - H * scale) / 2);
     auto map = [this](float x, float y, float w, float h) {
         return juce::Rectangle<float>(offX + x * scale, offY + y * scale, w * scale, h * scale).toNearestInt();
     };
