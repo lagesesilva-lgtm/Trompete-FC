@@ -199,11 +199,11 @@ void TrompeteProcessor::presetLoad(int i) {
     presetParam->setValueNotifyingHost(presetParam->convertTo0to1((float)(i + 1)));
 }
 
-void TrompeteProcessor::presetStep(int dir) {
+void TrompeteProcessor::presetStep(int dir, bool skipEmpty) {
     int i = curPreset.load();
     for (int k = 0; k < kNumPresets; ++k) {
         i = (i + dir + kNumPresets) % kNumPresets;
-        if (presets[i].valid) { presetLoad(i); return; }
+        if (presets[i].valid || !skipEmpty) { presetLoad(i); return; }
     }
 }
 

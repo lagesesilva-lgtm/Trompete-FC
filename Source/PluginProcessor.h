@@ -54,7 +54,7 @@ public:
     std::atomic<int> curPreset { 0 };
     void presetSave(int i);
     void presetLoad(int i);
-    void presetStep(int dir);
+    void presetStep(int dir, bool skipEmpty = true);  // tela: passa pelas vazias; Chocolate: pula
     bool presetModified() const;
 
     void requestEraseCalibration() { eraseFlag = true; }

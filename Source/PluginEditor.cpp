@@ -340,8 +340,8 @@ void TrompeteEditor::mouseUp(const juce::MouseEvent&) {
     if (dragCtl >= 0) { proc.endGesture(kCtls[dragCtl].param); dragCtl = -1; }
     if (pressTarget >= 0 && !pressConsumed) {
         switch (pressTarget) {
-            case mtAnterior: proc.presetStep(-1); break;
-            case mtProximo:  proc.presetStep(1); break;
+            case mtAnterior: proc.presetStep(-1, false); break;
+            case mtProximo:  proc.presetStep(1, false); break;
             case mtHarmonia: proc.setParam(pHarmonia, proc.getParam(pHarmonia) > 0.5f ? 0.0f : 1.0f); break;
             case mtCalibrar: proc.setParam(pCalibrar, proc.getParam(pCalibrar) > 0.5f ? 0.0f : 1.0f); break;
             case mtModo:     proc.setParam(pModo, (float)(((int)proc.getParam(pModo) + 1) % 3)); break;
