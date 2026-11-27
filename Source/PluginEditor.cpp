@@ -29,7 +29,7 @@ static const TrompeteEditor::Ctl kCtls[] = {
 };
 static constexpr int kNumCtls = (int)(sizeof(kCtls) / sizeof(kCtls[0]));
 
-static const char* kTargetName[kNumMidiTargets] = { "Harmonia", "Próximo preset", "Preset anterior", "Calibrar", "Modo" };
+static const char* kTargetName[kNumMidiTargets] = { "Harmonia", "Próximo preset", "Preset anterior", "Calibrar", "Modo", "Equalização" };
 static const char* kNoteNames[12] = { "Dó", "Dó#", "Ré", "Mib", "Mi", "Fá", "Fá#", "Sol", "Lab", "Lá", "Sib", "Si" };
 
 TrompeteEditor::TrompeteEditor(TrompeteProcessor& p) : AudioProcessorEditor(&p), proc(p) {
@@ -280,6 +280,11 @@ void TrompeteEditor::paint(juce::Graphics& g) {
     const bool saved = now - savedT < 1.5;
     g.setColour(saved ? C(0.2f, 0.6f, 0.25f) : C(0.55f, 0.12f, 0.12f)); g.fillRect(374.f, 514.f, 96.f, 24.f);
     g.setColour(juce::Colours::white); text(g, saved ? "GRAVADO!" : "GRAVAR", 422, 518, 14, true, true);
+    // botao EQ
+    const int eqi = juce::jlimit(0, kNumEq - 1, (int)proc.getParam(pEq));
+    g.setColour(lt == mtEq ? C(0.6f, 0.45f, 0.1f) : (eqi > 0 ? C(0.15f, 0.3f, 0.45f) : C(0.25f, 0.25f, 0.28f)));
+    g.fillRect(480.f, 514.f, 150.f, 24.f);
+    g.setColour(juce::Colours::white); text(g, "EQ: " + U8(kEqNames[eqi]), 555, 518, 13, true, true);
     g.setColour(C(0.95f, 0.8f, 0.45f)); text(g, "PRESET", 30, 497, 12, false, false);
     g.setColour(C(0.75f, 0.7f, 0.65f));
     text(g, U8("segure um botão para ligar ao Chocolate (MIDI)"), 100, 497, 11, false, false, 380);
@@ -298,6 +303,7 @@ void TrompeteEditor::mouseDown(const juce::MouseEvent& ev) {
         if (p.x > 66 && p.x < 330)  { startNameEdit(); return; }
         if (p.x > 334 && p.x < 366) { pressTarget = mtProximo; pressT = now; return; }
         if (p.x > 374 && p.x < 470) { proc.presetSave(proc.curPreset.load()); savedT = now; return; }
+        if (p.x > 480 && p.x < 630) { pressTarget = mtEq; pressT = now; return; }
     }
     for (int k = 0; k < kNumCtls; ++k) {
         const auto& c = kCtls[k];
@@ -339,6 +345,7 @@ void TrompeteEditor::mouseUp(const juce::MouseEvent&) {
             case mtHarmonia: proc.setParam(pHarmonia, proc.getParam(pHarmonia) > 0.5f ? 0.0f : 1.0f); break;
             case mtCalibrar: proc.setParam(pCalibrar, proc.getParam(pCalibrar) > 0.5f ? 0.0f : 1.0f); break;
             case mtModo:     proc.setParam(pModo, (float)(((int)proc.getParam(pModo) + 1) % 3)); break;
+            case mtEq:       proc.setParam(pEq, (float)(((int)proc.getParam(pEq) + 1) % kNumEq)); break;
             default: break;
         }
     }

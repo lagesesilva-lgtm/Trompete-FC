@@ -17,6 +17,7 @@ static juce::StringArray choicesFor(int i) {
             return { "Trompete", "Trombone (filtro)", "Trombone", "Sax alto", "Sax tenor", U8("Sax barítono"), "Voz natural" };
         case pDinamica: return { "Suave", U8("Média"), U8("Automática") };
         case pNotacao:  return { "Si bemol (trompete)", "Som real" };
+        case pEq: { juce::StringArray a; for (auto* n : kEqNames) a.add(U8(n)); return a; }
         default:        return {};
     }
 }
@@ -215,17 +216,17 @@ bool TrompeteProcessor::presetModified() const {
 }
 
 void TrompeteProcessor::factoryPresets() {
-    auto f = [this](int i, const char* name, float v1, float v2, float t1, float t2, float md, float hm, float ky, float dyn, float g1, float g2) {
+    auto f = [this](int i, const char* name, float v1, float v2, float t1, float t2, float md, float hm, float ky, float dyn, float g1, float g2, float eq) {
         auto& p = presets[i];
-        const float b[kNumParams] = { md, 100, 0, 40, 0, 0, hm, ky, 0, v1, v2, g1, g2, -40, 40, 15, 6, 0, -50, 0, 30, -4, t1, t2, dyn };
+        const float b[kNumParams] = { md, 100, 0, 40, 0, 0, hm, ky, 0, v1, v2, g1, g2, -40, 40, 15, 6, 0, -50, 0, 30, -4, t1, t2, dyn, eq };
         std::copy(b, b + kNumParams, p.v);
         p.valid = true; p.name = U8(name);
     };
-    f(0, "Naipe trompete + trombone", 6, 9, 0, 2, 0, 1, 12, 0, -3, -4);
-    f(1, "Saxes alto + tenor",        6, 9, 3, 4, 0, 1, 12, 0, -3, -4);
-    f(2, "Naipe alto + barítono",     6, 10, 3, 5, 0, 1, 12, 2, -3, -2);
-    f(3, "Voz: backing vocal",        1, 7, 6, 6, 2, 1, 12, 0, -4, -6);
-    f(4, "Silent Brass: estudo",      6, 9, 0, 0, 1, 0, 12, 0, -3, -4);
+    f(0, "Naipe trompete + trombone", 6, 9, 0, 2, 0, 1, 12, 0, -3, -4, 4);
+    f(1, "Saxes alto + tenor",        6, 9, 3, 4, 0, 1, 12, 0, -3, -4, 2);
+    f(2, "Naipe alto + barítono",     6, 10, 3, 5, 0, 1, 12, 2, -3, -2, 2);
+    f(3, "Voz: backing vocal",        1, 7, 6, 6, 2, 1, 12, 0, -4, -6, 6);
+    f(4, "Silent Brass: estudo",      6, 9, 0, 0, 1, 0, 12, 0, -3, -4, 5);
 }
 
 // ---------------- acoes na thread da interface ----------------
@@ -238,6 +239,7 @@ void TrompeteProcessor::timerCallback() {
     if (a & (1 << mtHarmonia)) setParam(pHarmonia, getParam(pHarmonia) > 0.5f ? 0.0f : 1.0f);
     if (a & (1 << mtCalibrar)) setParam(pCalibrar, getParam(pCalibrar) > 0.5f ? 0.0f : 1.0f);
     if (a & (1 << mtModo))     setParam(pModo, (float)(((int)getParam(pModo) + 1) % 3));
+    if (a & (1 << mtEq))       setParam(pEq, (float)(((int)getParam(pEq) + 1) % kNumEq));
     // parametro "Apagar calibracao" vindo do host: apaga e volta a zero
     if (getParam(pApagar) > 0.5f) { requestEraseCalibration(); setParam(pApagar, 0); }
 }

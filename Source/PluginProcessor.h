@@ -3,7 +3,7 @@
 #include "TrompeteDsp.h"
 
 // Alvos do MIDI Learn (botoes do Chocolate)
-enum MidiTarget { mtHarmonia = 0, mtProximo, mtAnterior, mtCalibrar, mtModo, kNumMidiTargets };
+enum MidiTarget { mtHarmonia = 0, mtProximo, mtAnterior, mtCalibrar, mtModo, mtEq, kNumMidiTargets };
 
 struct Preset {
     bool valid = false;

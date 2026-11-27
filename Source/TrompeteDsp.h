@@ -13,7 +13,7 @@ namespace tfx {
 enum ParamId {           // indice = numero do slider no JSFX - 1
     pModo = 0, pCorrecao, pAutoAfin, pVelocidade, pCalibrar, pApagar, pHarmonia, pTom, pEscala,
     pVoz1, pVoz2, pVol1, pVol2, pPan1, pPan2, pAtraso, pDesafinar, pOriginal, pGate, pNotacao,
-    pJanela, pSaida, pTimbre1, pTimbre2, pDinamica, kNumParams
+    pJanela, pSaida, pTimbre1, pTimbre2, pDinamica, pEq, kNumParams
 };
 
 struct ParamInfo { const char* id; const char* name; float mn, mx, step, def; };
@@ -43,7 +43,11 @@ static const ParamInfo kParams[kNumParams] = {
     {"timbre1",   "Timbre da Voz 1",         0, 6, 1, 0},
     {"timbre2",   "Timbre da Voz 2",         0, 6, 1, 0},
     {"dinamica",  "Dinamica",                0, 2, 1, 0},
+    {"eq",        "Equalizacao",             0, 6, 1, 0},
 };
+
+static const int kNumEq = 7;
+static const char* const kEqNames[kNumEq] = { "Desligada", "Brilho", "Encorpado", "Jazz suave", "Palco", "Silent Brass", "Voz" };
 
 class Engine {
 public:
@@ -91,6 +95,7 @@ public:
         s0 = Shifter(); s1 = Shifter(); s2 = Shifter();
         tn1 = tn2 = -1; tf1 = tf2 = 0;
         tA.set(srate); tB.set(srate);
+        eqMode = -1;
         applyParams();
     }
 
@@ -120,6 +125,7 @@ public:
         winMs = p[pJanela];
         gout = std::pow(10, p[pSaida] / 20);
         tim1 = (int)p[pTimbre1]; tim2 = (int)p[pTimbre2]; dynMode = (int)p[pDinamica];
+        { int e = (int)p[pEq]; if (e != eqMode) { eqMode = e; eqL.set(srate, e); eqR.set(srate, e); } }
         keyC = (key == 12) ? (int)autoKey : ((nota == 0) ? ((key + 10) % 12) : key);
         updateTargets();
     }
@@ -154,7 +160,7 @@ private:
     int mode = 0; double corr = 1, autoA = 0, aMain = 0; bool calib = false; int harm = 0;
     int key = 0, scl = 0, iv1 = 6, iv2 = 9; double g1 = 1, g2 = 1, l1 = 0.7, r1 = 0.7, l2 = 0.7, r2 = 0.7;
     double vd1 = 0, vd2 = 0, det = 0, gdry = 1, gate = 0.003; int nota = 0; double winMs = 30, gout = 1;
-    int tim1 = 0, tim2 = 0, dynMode = 0, keyC = 10;
+    int tim1 = 0, tim2 = 0, dynMode = 0, keyC = 10, eqMode = -1;
     const float* smp = nullptr; int64_t smpN = 0;
     static constexpr double tbScale = 2.527867, tbSR = 44100;
 
@@ -309,6 +315,20 @@ private:
             double w0 = 2 * PI * f / sr, al = std::sin(w0) / (2 * q), cs = std::cos(w0), a0 = 1 + al;
             b0 = (1 - cs) / 2 / a0; b1 = (1 - cs) / a0; b2 = b0; a1 = -2 * cs / a0; a2 = (1 - al) / a0;
         }
+        void highShelf(double sr, double f, double gdb) {
+            double A = std::pow(10, gdb / 40), w0 = 2 * PI * f / sr, cs = std::cos(w0), al = std::sin(w0) / 2 * std::sqrt(2.0);
+            double sq = 2 * std::sqrt(A) * al;
+            double a0 = (A + 1) - (A - 1) * cs + sq;
+            b0 = A * ((A + 1) + (A - 1) * cs + sq) / a0;
+            b1 = -2 * A * ((A - 1) + (A + 1) * cs) / a0;
+            b2 = A * ((A + 1) + (A - 1) * cs - sq) / a0;
+            a1 = 2 * ((A - 1) - (A + 1) * cs) / a0;
+            a2 = ((A + 1) - (A - 1) * cs - sq) / a0;
+        }
+        void highPass(double sr, double f, double q) {
+            double w0 = 2 * PI * f / sr, al = std::sin(w0) / (2 * q), cs = std::cos(w0), a0 = 1 + al;
+            b0 = (1 + cs) / 2 / a0; b1 = -(1 + cs) / a0; b2 = b0; a1 = -2 * cs / a0; a2 = (1 - al) / a0;
+        }
         double run(double x) {
             double y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
             x2 = x1; x1 = x; y2 = y1; y1 = y; return y;
@@ -320,6 +340,30 @@ private:
             f1.lowShelf(sr, 300, 4); f2.peak(sr, 550, 3, 1.0); f3.peak(sr, 2500, -5, 0.8); f4.lowPass(sr, 4000, 0.707); }
         double run(double x) { return f4.run(f3.run(f2.run(f1.run(x)))); }
     };
+
+    // ---------- equalizacao de saida (presets) ----------
+    struct Eq {
+        Biquad f[4]; int n = 0;
+        void set(double sr, int mode) {
+            for (auto& b : f) b = Biquad();
+            n = 0;
+            auto hp = [&](double fr) { f[n++].highPass(sr, fr, 0.707); };
+            auto ls = [&](double fr, double g) { f[n++].lowShelf(sr, fr, g); };
+            auto pk = [&](double fr, double g, double q) { f[n++].peak(sr, fr, g, q); };
+            auto hs = [&](double fr, double g) { f[n++].highShelf(sr, fr, g); };
+            switch (mode) {
+                case 1: pk(2500, 2, 0.9); hs(5000, 4); break;                       // Brilho
+                case 2: ls(220, 4); pk(800, 1.5, 0.8); pk(3500, -2, 0.9); break;    // Encorpado
+                case 3: pk(400, 2, 0.8); hs(3000, -5); break;                       // Jazz suave
+                case 4: hp(110); ls(250, -2); pk(3000, 3, 1.0); hs(9000, 1.5); break; // Palco
+                case 5: hp(80); ls(250, 2.5); pk(2500, 4, 0.9); hs(6000, 3); break; // Silent Brass
+                case 6: hp(90); pk(300, -3, 1.0); pk(3500, 3, 1.0); hs(10000, 2); break; // Voz
+                default: break;
+            }
+        }
+        double run(double x) { for (int i = 0; i < n; ++i) x = f[i].run(x); return x; }
+    };
+    Eq eqL, eqR;
 
     // ---------- harmonia ----------
     static int steps(int i) {
@@ -473,6 +517,7 @@ private:
         }
         double o0 = (dry * gdry + v1 * l1 + v2 * l2) * gout;
         double o1 = (dry * gdry + v1 * r1 + v2 * r2) * gout;
+        if (eqMode > 0) { o0 = eqL.run(o0); o1 = eqR.run(o1); }
         auto lim = [](double o) { return (o > 1.5) ? 1.0 : ((o < -1.5) ? -1.0 : (o - 0.148148 * o * o * o)); };
         outL = lim(o0); outR = lim(o1);
         w = (w + 1) & DLMASK;
