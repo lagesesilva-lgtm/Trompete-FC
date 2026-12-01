@@ -82,6 +82,8 @@ private:
     std::atomic<bool> eraseFlag { false };
     std::atomic<int> pendingActions { 0 };   // bits: 1<<MidiTarget
     std::atomic<int> pendingLoad { -1 };
+    double lastHigh[kNumMidiTargets] = {};
+    int64_t samplePos = 0;
     std::vector<float> monoBuf;
     juce::AudioBuffer<float> outBuf;
 

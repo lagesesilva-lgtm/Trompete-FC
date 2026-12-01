@@ -101,12 +101,6 @@ void TrompeteProcessor::beginGesture(int i) { params[i]->beginChangeGesture(); }
 void TrompeteProcessor::endGesture(int i) { params[i]->endChangeGesture(); }
 
 // ---------------- MIDI ----------------
-static int midiCode(const juce::MidiMessage& m) {
-    if (m.isController() && m.getControllerValue() >= 64) return (1 << 16) | (m.getChannel() << 8) | m.getControllerNumber();
-    if (m.isNoteOn())          return (2 << 16) | (m.getChannel() << 8) | m.getNoteNumber();
-    if (m.isProgramChange())   return (3 << 16) | (m.getChannel() << 8) | m.getProgramChangeNumber();
-    return 0;
-}
 juce::String TrompeteProcessor::describeMidi(int code) {
     if (code == 0) return "-";
     const int t = code >> 16, ch = (code >> 8) & 0xff, n = code & 0xff;
@@ -118,24 +112,37 @@ void TrompeteProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     juce::ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
 
-    // MIDI: aprender ou acionar
+    // MIDI: aprender ou acionar.
+    // CC: 127 aciona. 0 tambem aciona se vier bem depois do ultimo 127 (botao do Chocolate em modo
+    // liga/desliga manda 127 e 0 alternados); em modo momentaneo o 0 chega logo (soltar) e e ignorado.
     for (const auto meta : midi) {
         const auto msg = meta.getMessage();
-        const int code = midiCode(msg);
+        const double tNow = (double)samplePos + meta.samplePosition;
+        int code = 0; bool high = true;
+        if (msg.isController()) { code = (1 << 16) | (msg.getChannel() << 8) | msg.getControllerNumber(); high = msg.getControllerValue() >= 64; }
+        else if (msg.isNoteOn()) code = (2 << 16) | (msg.getChannel() << 8) | msg.getNoteNumber();
+        else if (msg.isProgramChange()) code = (3 << 16) | (msg.getChannel() << 8) | msg.getProgramChangeNumber();
         if (code == 0) continue;
         midiActivity.fetch_add(1);
         const int lt = learnTarget.load();
         if (lt >= 0) {
+            if (!high) continue;
             for (int t = 0; t < kNumMidiTargets; ++t) if (midiMap[t].load() == code) midiMap[t] = 0;
             midiMap[lt] = code; lastLearned = lt; learnTarget = -1;
+            lastHigh[lt] = tNow;
             continue;
         }
         bool matched = false;
-        for (int t = 0; t < kNumMidiTargets; ++t)
-            if (midiMap[t].load() == code) { pendingActions.fetch_or(1 << t); matched = true; }
+        for (int t = 0; t < kNumMidiTargets; ++t) {
+            if (midiMap[t].load() != code) continue;
+            matched = true;
+            if (high) { pendingActions.fetch_or(1 << t); lastHigh[t] = tNow; }
+            else if (tNow - lastHigh[t] > 0.6 * getSampleRate()) pendingActions.fetch_or(1 << t);
+        }
         if (!matched && msg.isProgramChange() && msg.getProgramChangeNumber() < kNumPresets)
             pendingLoad = msg.getProgramChangeNumber();
     }
+    samplePos += n;
     midi.clear();
 
     // controles de preset vindos do host

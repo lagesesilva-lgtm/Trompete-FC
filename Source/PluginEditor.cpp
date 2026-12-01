@@ -173,6 +173,21 @@ void TrompeteEditor::timerCallback() {
     const int act = proc.midiActivity.load();
     if (act != lastActivity) { lastActivity = act; activityT = now; }
     if (armErase && now - armT > 3) armErase = false;
+   #if TFX_STANDALONE_HOLDER
+    // o iOS pode fechar o app sem avisar: salva presets, calibracao e mapa MIDI a cada 2 s se mudou
+    if (now - lastSaveCheck > 2.0) {
+        lastSaveCheck = now;
+        if (auto* h = juce::StandalonePluginHolder::getInstance()) {
+            juce::MemoryBlock st;
+            proc.getStateInformation(st);
+            if (st != lastSavedState) {
+                lastSavedState = st;
+                h->savePluginState();
+                if (auto* pf = dynamic_cast<juce::PropertiesFile*>(h->settings.get())) pf->saveIfNeeded();
+            }
+        }
+    }
+   #endif
     repaint();
 }
 
