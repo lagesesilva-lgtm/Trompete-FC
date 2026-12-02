@@ -64,6 +64,7 @@ public:
     std::atomic<int> lastLearned { -1 };
     std::atomic<int> midiMap[kNumMidiTargets];  // 0 = nenhum; (tipo<<16)|(canal<<8)|numero
     std::atomic<int> midiActivity { 0 };
+    std::atomic<int> numInputs { 0 }, activeInput { 0 };   // diagnostico da entrada
     static juce::String describeMidi(int code);
 
 private:
@@ -84,6 +85,7 @@ private:
     std::atomic<int> pendingLoad { -1 };
     double lastHigh[kNumMidiTargets] = {};
     int64_t samplePos = 0;
+    float inEnergy[2] = {};
     std::vector<float> monoBuf;
     juce::AudioBuffer<float> outBuf;
 

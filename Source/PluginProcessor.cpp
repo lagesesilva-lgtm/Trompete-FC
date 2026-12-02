@@ -43,7 +43,7 @@ static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout() {
 
 TrompeteProcessor::TrompeteProcessor()
     : AudioProcessor(BusesProperties()
-                         .withInput("Entrada", juce::AudioChannelSet::mono(), true)
+                         .withInput("Entrada", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Saida", juce::AudioChannelSet::stereo(), true)),
       apvts(*this, nullptr, "PARAMS", makeLayout())
 {
@@ -168,9 +168,23 @@ void TrompeteProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     if ((int)monoBuf.size() < n) monoBuf.resize((size_t)n);
     if (outBuf.getNumSamples() < n) outBuf.setSize(2, n, false, false, true);
 
-    const int inCh = getTotalNumInputChannels();
-    if (inCh > 0) std::copy(buffer.getReadPointer(0), buffer.getReadPointer(0) + n, monoBuf.begin());
-    else std::fill(monoBuf.begin(), monoBuf.begin() + n, 0.0f);
+    // entrada: usa o canal que tiver som (ex.: microfone no canal 2 da interface)
+    const int inCh = juce::jmin(getTotalNumInputChannels(), buffer.getNumChannels());
+    numInputs = inCh;
+    if (inCh > 0) {
+        for (int c = 0; c < juce::jmin(inCh, 2); ++c) {
+            const float r = buffer.getRMSLevel(c, 0, n);
+            inEnergy[c] = 0.9f * inEnergy[c] + 0.1f * r * r;
+        }
+        int ch = activeInput.load();
+        if (ch >= inCh) ch = 0;
+        if (inCh >= 2) {
+            const int other = 1 - ch;
+            if (inEnergy[other] > 4.0f * inEnergy[ch] + 1e-10f) ch = other;   // troca so com 6 dB a mais
+        }
+        activeInput = ch;
+        std::copy(buffer.getReadPointer(ch), buffer.getReadPointer(ch) + n, monoBuf.begin());
+    } else std::fill(monoBuf.begin(), monoBuf.begin() + n, 0.0f);
 
     eng->process(monoBuf.data(), outBuf.getWritePointer(0), outBuf.getWritePointer(1), n);
 

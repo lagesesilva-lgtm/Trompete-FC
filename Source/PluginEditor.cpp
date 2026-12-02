@@ -280,6 +280,16 @@ void TrompeteEditor::drawVisor(juce::Graphics& g) {
     text(g, U8("Confiança ") + juce::String((int)std::lround(e.conf * 100)) + "%   " + U8("Nível ")
             + juce::String((int)std::lround(20 * std::log10(std::max(level, 0.00001)))) + " dB", lx, ly0 + 2 * lh, ts, false, false, infoW);
     if (now - activityT < 0.3) { g.setColour(C(1, 0.8f, 0.3f)); circle(g, lx + infoW - 10, ly0 + 2 * lh + 8, 4); }
+    // diagnostico da entrada (canto direito do visor, acima da tabela)
+    {
+        const int ni = proc.numInputs.load();
+        const bool muted = muteValue.getValue().isVoid() ? false : (bool)muteValue.getValue();
+        juce::String es;
+        if (muted)        { g.setColour(C(1, 0.45f, 0.35f)); es = U8("ENTRADA DESLIGADA: toque em Unmute Input"); }
+        else if (ni == 0) { g.setColour(C(1, 0.45f, 0.35f)); es = U8("SEM ENTRADA DE ÁUDIO (permissão do microfone?)"); }
+        else              { g.setColour(green); es = "Entrada: canal " + juce::String(proc.activeInput.load() + 1) + " de " + juce::String(ni); }
+        text(g, es, v.getRight() - (wide ? 290.0f : 270.0f), v.getBottom() - 17, 12, false, false, wide ? 280.0f : 260.0f);
+    }
 
     const int lt = proc.learnTarget.load();
     const float my = ly0 + 3 * lh + (wide ? 0.0f : 6.0f);
@@ -315,7 +325,7 @@ void TrompeteEditor::drawVisor(juce::Graphics& g) {
 
     // tabela de calibracao
     const float tx = v.getX() + (wide ? 660.0f : 550.0f), ty = v.getY() + (wide ? 4.0f : 6.0f);
-    const int maxRows = wide ? 4 : 7;
+    const int maxRows = wide ? 3 : 6;
     g.setColour(green); text(g, U8("Calibração (cents):"), tx, ty, 12, false, false);
     int col = 0, row = 0;
     for (int n = 40; n < 100 && row < maxRows; ++n) {
