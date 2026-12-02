@@ -65,7 +65,8 @@ private:
     bool showBt = false;
     int lastActivity = 0; double activityT = -10;
     juce::Value muteValue;   // entrada silenciada do app (iPhone)
-    double lastSaveCheck = 0;
+    double lastSaveCheck = 0, lastInputCheck = 0;
+    juce::String inputInfo, lastInputFix;
     juce::MemoryBlock lastSavedState;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TrompeteEditor)

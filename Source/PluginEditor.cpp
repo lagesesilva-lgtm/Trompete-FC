@@ -174,6 +174,28 @@ void TrompeteEditor::timerCallback() {
     if (act != lastActivity) { lastActivity = act; activityT = now; }
     if (armErase && now - armT > 3) armErase = false;
    #if TFX_STANDALONE_HOLDER
+    // entrada de audio: garante todas as entradas ligadas (ex.: interface USB ligada depois
+    // de o app ter guardado so o microfone do iPhone) e guarda o nome do aparelho para o visor
+    if (now - lastInputCheck > 1.0) {
+        lastInputCheck = now;
+        if (auto* h = juce::StandalonePluginHolder::getInstance()) {
+            auto& dm = h->deviceManager;
+            if (auto* dev = dm.getCurrentAudioDevice()) {
+                const int avail = dev->getInputChannelNames().size();
+                const int active = dev->getActiveInputChannels().countNumberOfSetBits();
+                const auto key = dev->getName() + juce::String(avail);
+                if (avail > 0 && active < juce::jmin(avail, 2) && key != lastInputFix) {
+                    lastInputFix = key;   // uma tentativa por aparelho (evita reabrir o audio sem parar)
+                    auto setup = dm.getAudioDeviceSetup();
+                    setup.useDefaultInputChannels = false;
+                    setup.inputChannels.clear();
+                    setup.inputChannels.setRange(0, juce::jmin(avail, 2), true);
+                    dm.setAudioDeviceSetup(setup, true);
+                }
+                inputInfo = dev->getName() + " - " + dev->getInputChannelNames().joinIntoString(", ");
+            } else inputInfo = U8("nenhum aparelho de áudio aberto");
+        }
+    }
     // o iOS pode fechar o app sem avisar: salva presets, calibracao e mapa MIDI a cada 2 s se mudou
     if (now - lastSaveCheck > 2.0) {
         lastSaveCheck = now;
@@ -289,6 +311,10 @@ void TrompeteEditor::drawVisor(juce::Graphics& g) {
         else if (ni == 0) { g.setColour(C(1, 0.45f, 0.35f)); es = U8("SEM ENTRADA DE ÁUDIO (permissão do microfone?)"); }
         else              { g.setColour(green); es = "Entrada: canal " + juce::String(proc.activeInput.load() + 1) + " de " + juce::String(ni); }
         text(g, es, v.getRight() - (wide ? 290.0f : 270.0f), v.getBottom() - 17, 12, false, false, wide ? 280.0f : 260.0f);
+        if (inputInfo.isNotEmpty()) {
+            g.setColour(green.withAlpha(0.8f));
+            text(g, inputInfo, v.getRight() - (wide ? 290.0f : 270.0f), v.getBottom() - 31, 11, false, false, wide ? 280.0f : 260.0f);
+        }
     }
 
     const int lt = proc.learnTarget.load();
@@ -325,7 +351,7 @@ void TrompeteEditor::drawVisor(juce::Graphics& g) {
 
     // tabela de calibracao
     const float tx = v.getX() + (wide ? 660.0f : 550.0f), ty = v.getY() + (wide ? 4.0f : 6.0f);
-    const int maxRows = wide ? 3 : 6;
+    const int maxRows = wide ? 2 : 5;
     g.setColour(green); text(g, U8("Calibração (cents):"), tx, ty, 12, false, false);
     int col = 0, row = 0;
     for (int n = 40; n < 100 && row < maxRows; ++n) {
